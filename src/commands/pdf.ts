@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { processResumeData } from '../core';
 import { loadResumeFiles } from '../utils/loadResume';
 import { loadTheme } from '../utils/themeLoader';
@@ -80,9 +81,18 @@ export async function pdfAction(options: PdfCommandOptions): Promise<void> {
 
     // Render HTML using theme
     const theme = loadTheme(options.theme);
-    const htmlOutput = await theme.render(resumeData, {
+    let htmlOutput = await theme.render(resumeData, {
       locale: options.language,
     });
+
+    const overrideCssPath = path.resolve(
+      options.resume ? path.dirname(options.resume) : process.cwd(),
+      'override.css'
+    );
+    if (fs.existsSync(overrideCssPath)) {
+      const overrideCss = fs.readFileSync(overrideCssPath, 'utf8');
+      htmlOutput = htmlOutput.replace('</head>', `<style>${overrideCss}</style></head>`);
+    }
 
     // Load playwright
     console.log(chalk.blue('Loading Playwright...'));
@@ -98,7 +108,10 @@ export async function pdfAction(options: PdfCommandOptions): Promise<void> {
     const browser = await chromium.launch({ headless: true });
     try {
       const page = await browser.newPage();
-      await page.setContent(htmlOutput, { waitUntil: 'networkidle' });
+      const baseUrl = pathToFileURL(
+        path.resolve(options.resume ? path.dirname(options.resume) : process.cwd())
+      ).href;
+      await page.setContent(htmlOutput, { waitUntil: 'networkidle', baseURL: baseUrl });
 
       const bodyText = await page.evaluate(() => document.body.innerText || '');
       const bodyWords = bodyText.trim().split(/\s+/).filter(Boolean).length;

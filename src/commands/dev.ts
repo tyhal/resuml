@@ -69,9 +69,18 @@ async function renderResume(options: DevCommandOptions): Promise<void> {
 
     const theme = loadTheme(options.theme ?? 'stackoverflow');
 
-    const htmlOutput = await theme.render(resumeData, {
+    let htmlOutput = await theme.render(resumeData, {
       locale: options.language,
     });
+
+    const overrideCssPath = path.resolve(
+      options.resume ? path.dirname(options.resume) : process.cwd(),
+      'override.css'
+    );
+    if (fs.existsSync(overrideCssPath)) {
+      const overrideCss = fs.readFileSync(overrideCssPath, 'utf8');
+      htmlOutput = htmlOutput.replace('</head>', `<style>${overrideCss}</style></head>`);
+    }
 
     // Write to a temp directory for the dev server
     const outputPath = path.join(process.cwd(), '.resuml-dev', 'index.html');
